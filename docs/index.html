@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Caderno de Evolução Arquitetural</title>
+<meta name="description" content="Evolução arquitetural em Java puro, em três níveis: decidir e documentar, proteger a arquitetura e trocar sem parar. Cada exemplo tem demo executável e página com simulador.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="assets/caderno.css">
+<style>
+.idx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.idx-item { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.idx-item:hover { border-color: var(--accent); }
+.idx-item.is-done { border-color: var(--ok); }
+.idx-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 10px; text-decoration: none; color: var(--fg); flex: 1; }
+.idx-card span:last-child { color: var(--muted); font-size: 0.9rem; }
+.done { display: flex; align-items: center; gap: 8px; padding: 8px 16px 12px; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.done input { accent-color: var(--ok); width: 16px; height: 16px; margin: 0; }
+.is-done .done { color: var(--ok); }
+.level-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.level-count { font: 600 0.8rem var(--font-mono); color: var(--muted); }
+.level.is-done .level-count { color: var(--ok); }
+.goal { background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; max-width: 68ch; }
+.progress { display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.progress .bar { height: 10px; }
+.progress .bar > i { background: var(--ok); transition: width .3s; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.steps a { font: 500 0.75rem var(--font-mono); color: var(--muted); text-decoration: none; border-top: 3px solid var(--line); padding-top: 6px; }
+.steps a.is-done { color: var(--ok); border-top-color: var(--ok); }
+.ctx { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.ctx > div { border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+</style>
+<body>
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <span class="eyebrow">evolucao-arquitetural · 9 exemplos em 3 níveis</span>
+  <h1>Caderno de Evolução Arquitetural</h1>
+  <p class="lede">Como uma arquitetura muda sem se perder: decisões registradas e checadas como teste, regras que a esteira cobra a cada commit e as técnicas para trocar uma peça em produção aos poucos, com volta garantida. São três níveis em ordem, e cada exemplo tem uma demo executável e uma página com simulador, diagramas, limites e perguntas de entrevista.</p>
+  <p>Este caderno faz parte da <a href="https://flaviolovatti.github.io/">Trilha dos cadernos</a>, que diz por onde começar e onde um continua o outro.</p>
+</header>
+
+<section aria-labelledby="prog-h">
+  <span class="eyebrow">Seu progresso</span>
+  <h2 id="prog-h">Estude na ordem dos níveis</h2>
+  <p class="hint">Cada nível usa o que o anterior construiu. Marque "estudado" em cada exemplo: a marcação fica só neste navegador.</p>
+  <div class="progress">
+    <div class="level-head"><b id="prog-text">0 de 9 exemplos estudados</b><button type="button" id="reset" class="hint">limpar</button></div>
+    <div class="bar" role="progressbar" aria-labelledby="prog-text" aria-valuemin="0" aria-valuemax="9" aria-valuenow="0"><i style="width:0%"></i></div>
+    <div class="steps"><a href="#lv1-h">1 · Decidir e documentar</a><a href="#lv2-h">2 · Proteger</a><a href="#lv3-h">3 · Trocar sem parar</a></div>
+  </div>
+</section>
+
+<section aria-labelledby="ctx-h">
+  <span class="eyebrow">Antes e depois</span>
+  <h2 id="ctx-h">De onde este caderno parte e para onde ele leva</h2>
+  <div class="ctx">
+    <div><b>Antes de começar</b><ul class="plain"><li><a href="https://flaviolovatti.github.io/arquitetura-de-aplicacao/nivel-3/08-clean-architecture.html">Clean Architecture (arquitetura-de-aplicacao, 08)</a> e <a href="https://flaviolovatti.github.io/arquitetura-de-aplicacao/nivel-4/10-modular-monolith.html">Monolito modular (arquitetura-de-aplicacao, 10)</a>: a forma do código que as fitness functions e as métricas de acoplamento protegem.</li><li><a href="https://flaviolovatti.github.io/software-architecture-learning/architecture/03-bounded-contexts.html">DDD estratégico: contextos e ACL (software-architecture-learning, 03)</a>: as fronteiras que a fachada do Strangler Fig costuma seguir na hora de mover rotas.</li></ul></div>
+    <div><b>Depois deste caderno</b><ul class="plain"><li><a href="https://flaviolovatti.github.io/software-architecture-learning/testing/24-characterization.html">Characterization tests: gravar o comportamento antes de refatorar (software-architecture-learning, 24)</a> e <a href="https://flaviolovatti.github.io/software-architecture-learning/testing/10-contract-testing.html">Consumer-driven contract testing (software-architecture-learning, 10)</a>: a rede de testes que deixa trocar a peça sem mudar o que ela promete.</li><li><a href="https://flaviolovatti.github.io/system-design-learning/resilience/92-chaos-engineering.html">Chaos engineering (system-design-learning, 92)</a>: provar em produção que a volta e a degradação funcionam antes de precisar delas.</li></ul></div>
+  </div>
+</section>
+
+<section class="level" data-level="1" aria-labelledby="lv1-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 1 · 3 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv1-h">Decidir e documentar</h2>
+  <p>Antes de mudar, saber o que foi decidido e por quê, como o sistema está montado de verdade e quais qualidades pesam na escolha.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>registrar uma decisão como ADR com contexto, alternativas e consequências, e checar o registro como um teste;</li><li>manter um diagrama C4 que falha quando o código deixa de bater com ele;</li><li>trocar "precisa ser rápido" por cenários com importância e dificuldade numa utility tree;</li><li>achar o peso em que a escolha entre candidatas muda (ponto de sensibilidade).</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="01"><a class="idx-card" href="nivel-1/01-adr.html"><span class="eyebrow">01</span><strong>Architecture Decision Records com governança checada</strong><span>Decisões viram registros com contexto, alternativas e consequências, e uma governança que checa substituições, ciclos e atributos a cada mudança.</span></a><label class="done"><input type="checkbox" data-n="01"> estudado</label></div>
+<div class="idx-item" data-n="02"><a class="idx-card" href="nivel-1/02-c4.html"><span class="eyebrow">02</span><strong>Modelo C4 verificado contra o código</strong><span>Contêineres e relações declaradas, verificadas por reflexão contra as referências reais do código: a dependência que o modelo proibiu aparece.</span></a><label class="done"><input type="checkbox" data-n="02"> estudado</label></div>
+<div class="idx-item" data-n="03"><a class="idx-card" href="nivel-1/03-utility-tree.html"><span class="eyebrow">03</span><strong>Utility tree e ATAM: cenários, pesos e pontos de sensibilidade</strong><span>Atributos de qualidade viram cenários com importância e dificuldade, a pontuação das candidatas e o peso a partir do qual a escolha muda.</span></a><label class="done"><input type="checkbox" data-n="03"> estudado</label></div>
+  </div>
+</section>
+
+<section class="level" data-level="2" aria-labelledby="lv2-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 2 · 2 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv2-h">Proteger a arquitetura</h2>
+  <p>A regra que mora num documento envelhece. Escrita como código, ela roda a cada commit e mostra se a arquitetura está indo para o lado certo.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>escrever regras estruturais, de desempenho e de compatibilidade como fitness functions que reprovam o pull request;</li><li>usar uma catraca para não piorar o que já está ruim, sem exigir consertar tudo de uma vez;</li><li>medir atalhos de camada por release e ler a tendência;</li><li>barrar a deriva no primeiro atalho, e não só quando um ciclo se fecha.</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="04"><a class="idx-card" href="nivel-2/04-fitness-functions.html"><span class="eyebrow">04</span><strong>Fitness functions</strong><span>Regras de arquitetura escritas como código: rodam a cada commit e reprovam, com o motivo, o pull request que as quebra, em vez de envelhecer num documento.</span></a><label class="done"><input type="checkbox" data-n="04"> estudado</label></div>
+<div class="idx-item" data-n="05"><a class="idx-card" href="nivel-2/05-evolutionary.html"><span class="eyebrow">05</span><strong>Arquitetura evolutiva: métricas de acoplamento por release</strong><span>Seis releases de um sistema: a contagem de atalhos de camada mostra a deriva que a média de instabilidade esconde, e uma catraca a barra antes do ciclo.</span></a><label class="done"><input type="checkbox" data-n="05"> estudado</label></div>
+  </div>
+</section>
+
+<section class="level" data-level="3" aria-labelledby="lv3-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 3 · 4 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv3-h">Trocar sem parar</h2>
+  <p>Trocar uma peça em produção aos poucos: rota a rota, chamador a chamador, comparando com o legado e liberando para uma fatia de usuários de cada vez.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>mover rotas do legado para o sistema novo atrás de uma fachada, com sombra e volta automática;</li><li>trocar um cálculo sem branch longo: costura, flag por chamador e remoção do antigo;</li><li>rodar o motor novo ao lado do legado e só cortar depois de rodadas sem divergência;</li><li>liberar por canary e feature flag, ler o analisador contra a linha de base e migrar o banco com expandir, migrar e contrair.</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="06"><a class="idx-card" href="nivel-3/06-strangler-fig.html"><span class="eyebrow">06</span><strong>Strangler Fig</strong><span>Trocar um sistema legado por partes: uma fachada encaminha cada rota para o sistema novo quando ela fica pronta, e o legado encolhe até sumir, sem uma virada de chave.</span></a><label class="done"><input type="checkbox" data-n="06"> estudado</label></div>
+<div class="idx-item" data-n="07"><a class="idx-card" href="nivel-3/07-branch-by-abstraction.html"><span class="eyebrow">07</span><strong>Branch by Abstraction: trocar um cálculo sem branch longo</strong><span>Uma costura em volta do cálculo antigo, o código novo no branch principal atrás de uma flag por chamador, e a volta com uma linha.</span></a><label class="done"><input type="checkbox" data-n="07"> estudado</label></div>
+<div class="idx-item" data-n="08"><a class="idx-card" href="nivel-3/08-parallel-run.html"><span class="eyebrow">08</span><strong>Parallel run: o motor novo calcula ao lado do legado até o corte</strong><span>O motor novo calcula ao lado do legado sobre o mesmo snapshot: a porta de corte só abre depois de rodadas limpas, e o legado paga até lá.</span></a><label class="done"><input type="checkbox" data-n="08"> estudado</label></div>
+<div class="idx-item" data-n="09"><a class="idx-card" href="nivel-3/09-progressive-delivery.html"><span class="eyebrow">09</span><strong>Canary, feature flags e deploy progressivo</strong><span>Raio de impacto em big-bang × rolling × blue-green × canary, analisador contra a linha de base, amostra e o perigo de espiar, bug por segmento, hash estável, kill switch por flag, expandir → migrar → contrair e tráfego sombra.</span></a><label class="done"><input type="checkbox" data-n="09"> estudado</label></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const KEY = 'evolucao-arquitetural:estudados';
+  const load = () => { try { return new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) { return new Set(); } };
+  const save = s => { try { localStorage.setItem(KEY, JSON.stringify([...s])); } catch (e) {} };
+  let done = load();
+  const total = 9;
+  function render() {
+    document.querySelectorAll('.idx-item').forEach(el => {
+      const on = done.has(el.dataset.n);
+      el.classList.toggle('is-done', on);
+      el.querySelector('input').checked = on;
+    });
+    document.querySelectorAll('.level').forEach(lv => {
+      const items = [...lv.querySelectorAll('.idx-item')];
+      const k = items.filter(el => done.has(el.dataset.n)).length;
+      const complete = k === items.length;
+      lv.classList.toggle('is-done', complete);
+      lv.querySelector('.level-count').textContent = complete ? 'nível concluído' : k + ' de ' + items.length;
+      const step = document.querySelector('.steps a[href="#lv' + lv.dataset.level + '-h"]');
+      if (step) step.classList.toggle('is-done', complete);
+    });
+    const n = [...done].filter(x => document.querySelector('.idx-item[data-n="' + x + '"]')).length;
+    document.getElementById('prog-text').textContent = n + ' de ' + total + ' exemplos estudados';
+    const bar = document.querySelector('.progress .bar');
+    bar.setAttribute('aria-valuenow', n);
+    bar.firstElementChild.style.width = (100 * n / total) + '%';
+  }
+  document.addEventListener('change', ev => {
+    const n = ev.target.dataset && ev.target.dataset.n;
+    if (!n) return;
+    ev.target.checked ? done.add(n) : done.delete(n);
+    save(done); render();
+  });
+  document.getElementById('reset').addEventListener('click', () => { done = new Set(); save(done); render(); });
+  render();
+})();
+</script>
+</body>
+</html>

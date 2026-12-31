@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Strangler Fig · Arquitetura de software</title>
+<link rel="stylesheet" href="../assets/caderno.css">
+<style></style>
+<body class="">
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <nav class="series" aria-label="Exemplos">
+    <a href="../index.html">índice</a>
+    <a href="../nivel-1/01-adr.html">01 Architecture Decision Records com governança checada</a>
+    <a href="../nivel-1/02-c4.html">02 Modelo C4 verificado contra o código</a>
+    <a href="../nivel-1/03-utility-tree.html">03 Utility tree e ATAM: cenários, pesos e pontos de sensibilidade</a>
+    <a href="../nivel-2/04-fitness-functions.html">04 Fitness functions</a>
+    <a href="../nivel-2/05-evolutionary.html">05 Arquitetura evolutiva: métricas de acoplamento por release</a>
+    <a href="06-strangler-fig.html" aria-current="page">06 Strangler Fig</a>
+    <a href="07-branch-by-abstraction.html">07 Branch by Abstraction: trocar um cálculo sem branch longo</a>
+    <a href="08-parallel-run.html">08 Parallel run: o motor novo calcula ao lado do legado até o corte</a>
+    <a href="09-progressive-delivery.html">09 Canary, feature flags e deploy progressivo</a>
+  </nav>
+  <span class="eyebrow">06 · Nível 3 · Trocar sem parar</span>
+  <h1>Strangler Fig</h1>
+  <p class="lede">Uma figueira estranguladora cresce em volta da árvore até substituí-la. Na migração de sistemas, a fachada em volta do legado encaminha cada rota para o sistema novo quando ela estiver pronta, e o legado encolhe até sumir.</p>
+</header>
+
+<section aria-labelledby="sim-h">
+  <span class="eyebrow">Simulador</span>
+  <h2 id="sim-h">Quem vê os defeitos do sistema novo, em cada estágio da migração?</h2>
+  <p class="hint">Avance a rota /reservas pelos estágios e escolha os defeitos escondidos. O número é de pedidos errados vistos por clientes a cada mil.</p>
+  <div class="sim" id="sim">
+<div class="toolbar">
+  <div><span class="group-label">Estágio da rota /reservas na fachada</span>
+    <div class="seg" id="stage">
+      <button data-s="0" aria-pressed="true">Só legado</button>
+      <button data-s="1" aria-pressed="false">Sombra</button>
+      <button data-s="2" aria-pressed="false">Canário 10%</button>
+      <button data-s="3" aria-pressed="false">Canário 50%</button>
+      <button data-s="4" aria-pressed="false">Só novo</button>
+    </div></div>
+  <div><span class="group-label">Defeitos escondidos no sistema novo</span>
+    <div class="checks" id="defects">
+      <label><input type="checkbox" data-d="b" checked> a 20ª mesa é recusada</label>
+      <label><input type="checkbox" data-d="c" checked> mesas=0 lança erro</label>
+      <label><input type="checkbox" data-d="d" checked> trava com carga alta</label>
+    </div></div>
+</div>
+<div class="board">
+  <div class="card"><h3>Quem vê o defeito <span>por 1.000 pedidos</span></h3>
+    <table class="quotes"><thead><tr><th>Defeito</th><th class="n">Virada de chave</th><th class="n">Strangler neste estágio</th></tr></thead><tbody id="tab"></tbody></table></div>
+  <div class="card"><h3>Para voltar atrás</h3>
+    <div class="facts"><span>virada de chave: redeploy do sistema inteiro</span><span>strangler: uma linha na fachada</span></div>
+    <div class="verdict" id="verdict"></div></div>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="pb-h">
+  <span class="eyebrow">O problema</span>
+  <h2 id="pb-h">Antes: uma chave que liga o sistema novo para todos de uma vez</h2>
+  <p>A reescrita total tem um dia D: antes dele tudo é legado, depois dele tudo é novo. Os testes cobrem o que alguém lembrou de testar, e o resto aparece com tráfego real, para todos os clientes ao mesmo tempo.</p>
+  <p>Na demo, o sistema novo sai com dois defeitos que nenhum teste previu: recusa a 20ª mesa e lança erro quando o pedido tem zero mesas. Cem reservas do primeiro dia mostram quatro respostas erradas e cinco erros.</p>
+  <div class="codecol"><span class="file-tag">ANTES · VirandoAChave.java</span><pre><code>/** Uma chave só: antes é tudo legado, depois é tudo novo. Não há meio-termo nem volta barata. */
+<span class="k">public</span> <span class="k">void</span> virar(Sistema novo) {
+    <span class="k">this</span>.ativo = novo;
+}
+
+@Override
+<span class="k">public</span> Resposta atender(Requisicao requisicao) {
+    <span class="k">return</span> ativo.atender(requisicao);
+}</code></pre></div>
+</section>
+
+<section aria-labelledby="st-h">
+  <span class="eyebrow">Estrutura</span>
+  <h2 id="st-h">Uma fachada na frente, as duas pontas atrás</h2>
+  <figure><div class="diagram">
+<svg viewBox="0 0 780 360" role="img" aria-label="Clientes passam pela fachada, que encaminha cada rota para o legado, para o novo, ou para os dois com um comparador">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker></defs>
+  <rect x="20" y="140" width="110" height="70" rx="10" class="box-soft"/><text x="75" y="180" text-anchor="middle" class="t-title">Clientes</text>
+  <rect x="190" y="90" width="190" height="170" rx="14" class="box-accent"/>
+  <text x="285" y="116" text-anchor="middle" class="t-title">Fachada</text><text x="285" y="133" text-anchor="middle" class="t-stereo">rota por rota</text>
+  <text x="205" y="162" class="t-mono">/cardapio  → Novo</text>
+  <text x="205" y="184" class="t-mono">/pedidos   → Canário 50%</text>
+  <text x="205" y="206" class="t-mono">/reservas  → Sombra</text>
+  <text x="205" y="228" class="t-mono">/fidelidade → Legado</text>
+  <rect x="520" y="30" width="170" height="70" rx="10" class="box"/><text x="605" y="62" text-anchor="middle" class="t-title">Legado</text><text x="605" y="80" text-anchor="middle" class="t-stereo">a referência de comportamento</text>
+  <rect x="520" y="260" width="170" height="70" rx="10" class="box-ok"/><text x="605" y="292" text-anchor="middle" class="t-title">Sistema novo</text><text x="605" y="310" text-anchor="middle" class="t-stereo">cresce rota a rota</text>
+  <rect x="480" y="146" width="130" height="58" rx="10" class="box-bad"/><text x="545" y="171" text-anchor="middle" class="t-title">Comparador</text><text x="545" y="189" text-anchor="middle" class="t-stereo">igual, formato, diferente</text>
+  <path d="M130 175 H188" class="edge" marker-end="url(#ar)"/>
+  <path d="M380 110 C440 110 450 65 518 65" class="edge" marker-end="url(#ar)"/><text x="450" y="84" class="t-small">responde</text>
+  <path d="M380 240 C440 250 450 295 518 295" class="edge-dash" marker-end="url(#ar)"/><text x="400" y="290" class="t-small">tráfego do novo</text>
+  <path d="M380 165 H478" class="edge-dash" marker-end="url(#ar)"/>
+  <path d="M545 100 V144" class="edge-faint"/><path d="M545 204 V258" class="edge-faint"/>
+  <text x="640" y="170" class="t-small">compara as duas respostas</text><text x="640" y="188" class="t-small">e registra diferenças</text>
+  <text x="20" y="345" class="t-ok">Nenhum cliente precisa saber da migração. Cada rota pode voltar com uma linha na fachada.</text>
+</svg>
+</div><figcaption>Todo o tráfego passa pela fachada. Cada rota está em um de quatro estados: só legado, sombra, canário ou só novo. O comparador observa a sombra sem afetar o cliente.</figcaption></figure>
+</section>
+
+<section aria-labelledby="af-h">
+  <span class="eyebrow">Depois</span>
+  <h2 id="af-h">Depois: estados de rota, comparação em sombra e volta automática</h2>
+  <p>Cada rota segue o mesmo caminho: <strong>legado</strong>, <strong>sombra</strong> (o novo roda de verdade, mas quem responde é o legado), <strong>canário</strong> (uma fatia do tráfego) e <strong>novo</strong>. O estado é um <code>record</code> selado e o <code>switch</code> da fachada confere todos.</p>
+  <p>O comparador separa três casos: respostas iguais, diferença só de formato (preço como <code>32.50</code> ou <code>R$ 32,50</code>) e diferença de comportamento. No canário, o erro do novo cai para o legado sem o cliente perceber, e a rota volta sozinha se a taxa de erro passar do limite.</p>
+  <div class="split"><div class="codecol"><span class="file-tag">Fachada.java</span><pre><code>/** Em que ponto da migração está cada rota. Records selados: o <span class="k">switch</span> confere todos os estados. */
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">interface</span> Rota {
+    <span class="k">record</span> Legado() <span class="k">implements</span> Rota { }                     <span class="c">  // só o legado responde</span>
+    <span class="k">record</span> Sombra() <span class="k">implements</span> Rota { }                     <span class="c">  // legado responde; o novo roda escondido e é comparado</span>
+    <span class="k">record</span> Canario(<span class="k">int</span> percentual) <span class="k">implements</span> Rota { }      <span class="c">  // uma fatia do tráfego vai para o novo</span>
+    <span class="k">record</span> Novo() <span class="k">implements</span> Rota { }                       <span class="c">  // só o novo responde</span>
+}</code></pre></div><div class="codecol"><span class="file-tag">Fachada.java</span><pre><code>@Override
+<span class="k">public</span> Resposta atender(Requisicao r) {
+    <span class="k">return</span> <span class="k">switch</span> (rota(r.caminho())) {
+        <span class="k">case</span> Rota.Legado l -&gt; legado.atender(r);
+        <span class="k">case</span> Rota.Sombra s -&gt; {
+            Resposta oficial = legado.atender(r);                <span class="c">  // quem responde é sempre o legado</span>
+            comparar(r, oficial);                                <span class="c">  // o novo roda em segundo plano, sem risco</span>
+            <span class="k">yield</span> oficial;
+        }
+        <span class="k">case</span> Rota.Canario c -&gt; Math.floorMod(r.id().hashCode(), 100) &lt; c.percentual()
+                ? chamarNovo(r) : legado.atender(r);
+        <span class="k">case</span> Rota.Novo n -&gt; novo.atender(r);
+    };
+}</code></pre></div><div class="codecol"><span class="file-tag">Comparador.java</span><pre><code>/** Compara a resposta do legado com a do novo, separando diferença de formato de diferença de comportamento. */
+<span class="k">public</span> <span class="k">final</span> <span class="k">class</span> Comparador {
+
+    <span class="k">public</span> <span class="k">enum</span> Veredito { IGUAL, COSMETICA, DIFERENTE }
+
+    <span class="k">private</span> Comparador() {
+    }
+
+    <span class="k">public</span> <span class="k">static</span> Veredito comparar(Resposta legado, Resposta novo) {
+        <span class="k">if</span> (legado.equals(novo)) <span class="k">return</span> Veredito.IGUAL;
+        <span class="k">if</span> (legado.status() == novo.status() &amp;&amp; normalizar(legado.corpo()).equals(normalizar(novo.corpo()))) <span class="k">return</span> Veredito.COSMETICA;
+        <span class="k">return</span> Veredito.DIFERENTE;
+    }
+
+    /** "R$ 32,50" e "32.50" são o mesmo preço: tira o símbolo e troca a vírgula pelo ponto. */
+    <span class="k">static</span> <span class="k">String</span> normalizar(<span class="k">String</span> corpo) {
+        <span class="k">return</span> corpo.replace("R$ ", "").replace(',', '.').trim();
+    }
+}</code></pre></div></div>
+</section>
+
+<section aria-labelledby="nu-h">
+  <span class="eyebrow">Limites</span>
+  <h2 id="nu-h">Quando não usar, e o que isto não resolve</h2>
+  <div class="notes"><div class="note warn"><h3>Sistema sem uma fronteira de rota</h3><p>A figueira precisa de um ponto por onde passe tudo (HTTP, fila, chamada de método). Um legado onde tudo mexe no mesmo banco por vários caminhos não se deixa envolver sem antes criar essa fronteira.</p></div><div class="note warn"><h3>Dados são a parte difícil</h3><p>Rotear é fácil. Enquanto legado e novo escrevem nos mesmos dados, é preciso decidir quem é o dono, sincronizar ou migrar por fatias. Sem isso, a sombra compara respostas que dependem de estados diferentes.</p></div><div class="note bad"><h3>O que o padrão não resolve</h3><p>Ele troca risco de uma vez por esforço de manter dois sistemas por um tempo. Se a migração não termina, o resultado é um terceiro sistema, a fachada, entre os dois.</p></div><div class="note ok"><h3>Sinal de que vale a pena</h3><p>O sistema é crítico, tem tráfego real que dá para comparar, e a reescrita levaria meses. Quanto mais cara a falha, mais a sombra e o canário se pagam.</p></div></div>
+</section>
+
+<section aria-labelledby="nb-h">
+  <span class="eyebrow">Vizinhos</span>
+  <h2 id="nb-h">Perguntas parecidas, respostas diferentes</h2>
+  <div class="table-wrap"><table class="t"><thead><tr><th>Vizinho</th><th>Como se relaciona</th></tr></thead><tbody><tr><td><a href="https://flaviolovatti.github.io/software-architecture-learning/architecture/03-bounded-contexts.html">DDD estratégico: contextos e ACL (software-architecture-learning, 03)</a></td><td>Costuma ficar entre o sistema novo e o legado para que o modelo antigo não contamine o novo.</td></tr><tr><td><a href="https://flaviolovatti.github.io/design-pattern-learning/architecture/43-anti-corruption-layer.html">Anti-Corruption Layer (design-pattern-learning, 43)</a></td><td>O código dessa camada: o tradutor atrás da fachada, que recusa o código do legado que não conhece em vez de passar adiante um "em aberto" falso.</td></tr><tr><td><a href="09-progressive-delivery.html">Canary, feature flags e deploy progressivo (09)</a></td><td>O estado canário da fachada é o mesmo mecanismo, aplicado à troca de um sistema por outro.</td></tr><tr><td><a href="https://flaviolovatti.github.io/software-architecture-learning/architecture/04-modular-monolith.html">Monolito modular (software-architecture-learning, 04)</a></td><td>Módulos com API pequena tornam cada fatia do legado mais fácil de substituir.</td></tr><tr><td>Reescrita total (big bang)</td><td>A alternativa: um dia D e uma chave só. Funciona em sistemas pequenos e sem tráfego real a comparar.</td></tr><tr><td>Branch by abstraction</td><td>A versão do mesmo raciocínio dentro do código: uma interface na frente da implementação antiga, e a nova entra por trás dela.</td></tr></tbody></table></div>
+</section>
+
+<section aria-labelledby="mkt-h">
+  <span class="eyebrow">Mercado</span>
+  <h2 id="mkt-h">Como o mercado usa</h2>
+  <p>A fachada, a sombra e o canário da demo aparecem no mercado como infraestrutura de tráfego: malhas de serviço espelham requisições, controladores de rollout fazem a volta automática, e há serviços gerenciados só para isso. A tradução de modelo entre o novo e o legado é a camada anticorrupção, no <a href="https://flaviolovatti.github.io/design-pattern-learning/architecture/43-anti-corruption-layer.html">Anti-Corruption Layer (design-pattern-learning, 43)</a>. Aqui o foco é comparar e liberar tráfego.</p>
+  <div class="cases">
+    <div class="case"><span class="who">Diffy (Twitter) · comparação de respostas com ruído filtrado</span><h3>Sombra sem falsos positivos</h3>
+      <p><b>Problema:</b> respostas trazem carimbos de hora, ids gerados e ordem de lista que mudam a cada chamada, e a comparação acusa diferença em tudo.</p>
+      <p><b>Escolha:</b> mandar cada requisição para o candidato e para duas instâncias do sistema atual; a diferença entre as duas instâncias atuais é ruído, e só o que sobra é reportado.</p>
+      <p><b>Por quê:</b> responde a pergunta 3 da demo sem listar à mão cada campo a ignorar.</p>
+      <p><b>Trade-off:</b> triplica o tráfego da rota comparada, e só serve para leituras ou ambientes sem efeito colateral.</p></div>
+    <div class="case"><span class="who">Istio e Envoy · espelhamento de tráfego</span><h3>O modo sombra na rede</h3>
+      <p><b>Problema:</b> pôr o sistema novo sob tráfego real sem que o usuário veja a resposta dele.</p>
+      <p><b>Escolha:</b> a regra de roteamento envia a requisição ao legado e uma cópia ao novo; a resposta da cópia é descartada.</p>
+      <p><b>Por quê:</b> não muda código nos sistemas, e a porcentagem espelhada controla o custo.</p>
+      <p><b>Trade-off:</b> a malha não compara respostas; isso fica para métricas e logs do novo. Escritas espelhadas duplicam efeitos.</p></div>
+    <div class="case"><span class="who">Argo Rollouts e Flagger · canário com análise</span><h3>A volta automática da demo, em Kubernetes</h3>
+      <p><b>Problema:</b> alguém precisa olhar os gráficos às três da manhã para decidir se o canário segue.</p>
+      <p><b>Escolha:</b> o rollout sobe o peso do novo em passos, consulta métricas de erro e latência entre eles, e volta sozinho quando a análise falha.</p>
+      <p><b>Por quê:</b> é o estado canário com retorno ao legado da demo, decidido por regra escrita.</p>
+      <p><b>Trade-off:</b> a decisão é tão boa quanto a métrica; uma consulta mal escrita aprova um sistema quebrado.</p></div>
+    <div class="case"><span class="who">AWS Migration Hub Refactor Spaces</span><h3>A fachada como serviço gerenciado</h3>
+      <p><b>Problema:</b> montar e manter o roteador entre legado e novo durante uma migração de anos.</p>
+      <p><b>Escolha:</b> um serviço que cria a fachada com rota padrão para o legado e rotas por caminho para os serviços novos.</p>
+      <p><b>Por quê:</b> a rota nova é ativada ou desativada como configuração, e o legado continua recebendo o resto.</p>
+      <p><b>Trade-off:</b> prende a migração a um provedor, e a fachada vira mais um componente com custo e dono.</p></div>
+    <div class="case"><span class="who">Unleash · LaunchDarkly · feature flags</span><h3>Fatias estáveis por cliente</h3>
+      <p><b>Problema:</b> cliente que vê o pedido num sistema e, no clique seguinte, no outro.</p>
+      <p><b>Escolha:</b> liberação gradual com "stickiness" por id do cliente: a mesma pessoa cai sempre no mesmo lado.</p>
+      <p><b>Por quê:</b> o canário passa a ser uma fatia de clientes, não de requisições, e a volta é mudar a porcentagem no painel.</p>
+      <p><b>Trade-off:</b> sem id de cliente (requisição anônima), a decisão cai num identificador de sessão ou aleatório, e a estabilidade se perde.</p></div>
+    <div class="case"><span class="who">Debezium · CDC do legado</span><h3>As duas bases coerentes durante meses</h3>
+      <p><b>Problema:</b> o legado continua gravando enquanto o novo atende parte das leituras.</p>
+      <p><b>Escolha:</b> capturar as mudanças do banco do legado e aplicá-las no novo, passando pelo tradutor da camada anticorrupção.</p>
+      <p><b>Por quê:</b> o novo enxerga tudo o que o legado grava, sem mudar o código do legado.</p>
+      <p><b>Trade-off:</b> há atraso entre as bases; uma leitura no novo logo depois de uma escrita no legado pode não ver a mudança.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cfg-h">
+  <span class="eyebrow">Ferramentas</span>
+  <h2 id="cfg-h">Tecnologias e configurações que importam</h2>
+  <p>Estas configurações decidem quanto tráfego vai para o sistema novo, como as respostas são comparadas e quando a migração volta atrás. Os valores padrão estão indicados só onde são estáveis e bem documentados; versões mudam, então confira a documentação da versão que você usa.</p>
+  <p class="hint">No celular, a tabela rola para o lado dentro do quadro.</p>
+  <div class="table-wrap"><table class="t cfg">
+    <thead><tr><th>ferramenta</th><th>parâmetro</th><th>efeito</th><th>padrão</th><th>armadilha comum</th></tr></thead>
+    <tbody>
+      <tr><td>Istio</td><td class="param"><code>mirror</code></td><td>destino que recebe a cópia da requisição</td><td>—</td><td>espelhar POST e criar pedidos duplicados no novo</td></tr>
+      <tr><td>Istio</td><td class="param"><code>mirrorPercentage</code></td><td>fração das requisições espelhadas</td><td>100% quando <code>mirror</code> está definido</td><td>espelhar tudo e dobrar a carga do banco compartilhado</td></tr>
+      <tr><td>Argo Rollouts</td><td class="param"><code>steps: setWeight / pause</code></td><td>passos de peso do canário</td><td>—</td><td>pausas curtas demais para a métrica acumular amostra</td></tr>
+      <tr><td>Argo Rollouts</td><td class="param"><code>failureLimit</code> na análise</td><td>quantas medições ruins antes de abortar</td><td><code>0</code></td><td>subir o limite para "parar de abortar" em vez de investigar</td></tr>
+      <tr><td>Argo Rollouts</td><td class="param"><code>successCondition</code></td><td>expressão que aprova a medição</td><td>—</td><td>condição que aceita resultado vazio quando não há tráfego</td></tr>
+      <tr><td>Flagger</td><td class="param"><code>analysis.threshold</code></td><td>falhas de verificação antes do rollback</td><td>—</td><td>métrica do canário misturada com a do legado</td></tr>
+      <tr><td>Diffy</td><td class="param"><code>-allowHttpSideEffects</code></td><td>permite comparar POST, PUT e DELETE</td><td><code>false</code></td><td>ligar contra ambiente com efeitos reais</td></tr>
+      <tr><td>Refactor Spaces</td><td class="param"><code>ActivationState</code> da rota</td><td>liga ou desliga a rota para o serviço novo</td><td>—</td><td>desativar a rota sem o legado ainda saber atender</td></tr>
+      <tr><td>Spring Cloud Gateway</td><td class="param">predicado <code>Weight=pedidos, 20</code></td><td>fatia do tráfego de um grupo de rotas</td><td>—</td><td>pesos que não somam o esperado entre as rotas do grupo</td></tr>
+      <tr><td>NGINX</td><td class="param"><code>split_clients "$cookie_cid" $backend</code></td><td>divide por um valor estável, como o id do cliente</td><td>—</td><td>dividir por IP e pôr toda uma empresa atrás de NAT do mesmo lado</td></tr>
+      <tr><td>Unleash</td><td class="param">estratégia <code>flexibleRollout</code> · <code>stickiness</code></td><td>porcentagem e chave de estabilidade</td><td><code>default</code>: userId, senão sessionId, senão aleatório</td><td>chamar sem contexto de usuário e perder a estabilidade</td></tr>
+      <tr><td>Scientist</td><td class="param"><code>compare</code> · <code>ignore</code></td><td>como comparar resultados e quais diferenças aceitar</td><td>igualdade</td><td>comparar objetos com datas ou ordem de lista e afogar o relatório em falsas divergências</td></tr>
+      <tr><td>Scientist</td><td class="param"><code>run_if</code> · amostragem</td><td>roda o experimento só numa fração das chamadas</td><td>todas</td><td>sombra em 100% do tráfego dobrando a carga do sistema novo</td></tr>
+      <tr><td>Debezium</td><td class="param"><code>snapshot.mode</code></td><td>cópia inicial antes de seguir o log</td><td><code>initial</code></td><td>snapshot de tabelas enormes do legado em horário de pico</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="rt-h">
+  <span class="eyebrow">Onde aparece</span>
+  <h2 id="rt-h">Sombra na malha e canário com volta automática, na prática</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">virtualservice.yaml · legado responde, novo recebe cópia</span>
+<pre><span class="k">http</span>:
+- <span class="k">match</span>: [{ uri: { prefix: /pedidos } }]
+  <span class="k">route</span>:
+  - destination: { host: legado }
+<span class="hl">  <span class="k">mirror</span>: { host: pedidos-novo }</span>
+<span class="hl">  <span class="k">mirrorPercentage</span>: { value: 10.0 }</span>
+  <span class="c"># só GET nesta rota; escrita não é espelhada</span></pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">rollout.yaml · passos e análise</span>
+<pre><span class="k">strategy</span>:
+  <span class="k">canary</span>:
+    steps:
+    - setWeight: 5
+    - pause: { duration: 15m }
+<span class="hl">    - analysis: { templates: [{ templateName: erros }] }</span>
+    - setWeight: 50
+    - pause: { duration: 1h }
+<span class="c"># erros: successCondition: result[0] &lt; 0.01</span></pre>
+      <p class="hint">São os estados da demo: sombra (o usuário vê só o legado), canário (5% e 50%) e volta automática quando a análise reprova.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="prod-h">
+  <span class="eyebrow">Operação</span>
+  <h2 id="prod-h">Em produção</h2>
+  <div class="notes">
+    <div class="note"><h3>Um painel por rota migrada</h3><p>Para cada rota: estado (legado, sombra, canário, novo), taxa de divergência, erros e latência dos dois lados. É o que mostra se a migração avança ou empacou.</p></div>
+    <div class="note"><h3>Sombra só para o que não tem efeito</h3><p>Escritas espelhadas mandam e-mail duas vezes e cobram duas vezes. Na sombra, use o novo em modo somente leitura, ou contra cópias de dados, com integrações externas desligadas.</p></div>
+    <div class="note"><h3>Volta testada antes de precisar</h3><p>Ensaie a volta ao legado em cada rota. Se o novo já escreveu dados que o legado não conhece, voltar exige um plano de dados, não só uma troca de rota.</p></div>
+    <div class="note"><h3>Data para desligar o legado</h3><p>Cada rota no estado novo tem um prazo para remover o caminho antigo da fachada. Sem prazo, as duas pontas convivem para sempre.</p></div>
+    <div class="note"><h3>A fachada também é produção</h3><p>Ela fica no caminho de tudo: precisa de redundância, limites de tempo e métricas próprias. Uma fachada fora do ar derruba o legado e o novo juntos.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="iv-h">
+  <span class="eyebrow">Entrevista</span>
+  <h2 id="iv-h">Perguntas que aparecem em entrevista</h2>
+  <div>
+    <h3 class="iv-group">Básicas</h3>
+    <details><summary>Por que o nome Strangler Fig?</summary><p>Porque a figueira-estranguladora germina na copa de uma árvore e cresce em volta dela até substituí-la. A fachada faz o mesmo com o legado: o sistema novo cresce em volta, rota por rota.</p></details>
+    <details><summary>O que é o modo sombra?</summary><p>O novo recebe uma cópia do tráfego e responde, mas a resposta é só comparada com a do legado e descartada. Mostra diferenças de comportamento sem afetar ninguém.</p></details>
+    <details><summary>O que fazer quando o novo falha no canário?</summary><p>Cair para o legado na mesma requisição, para o cliente não ver o erro, contar a falha e, passando do limite, mover a rota de volta para o legado automaticamente.</p></details>
+
+    <h3 class="iv-group">Aprofundamento</h3>
+    <details><summary>Como evitar falsos positivos na comparação?</summary><p>Normalizando o que é só formato (preços, datas, ordem de campos) e ignorando campos que variam por natureza (ids gerados, horários). O comparador desta demo faz o primeiro.</p></details>
+    <details><summary>Como lidar com escrita em dois sistemas?</summary><p>Escolhendo um dono dos dados por rota. Na sombra, o novo escreve em uma cópia. No canário, só um dos sistemas grava. Duplicar escritas sem dono costuma terminar em divergência.</p></details>
+    <details><summary>Quando o legado pode ser desligado?</summary><p>Quando todas as rotas estão em novo por tempo suficiente, não há tráfego residual na fachada para o legado, e os dados foram migrados e validados.</p></details>
+    <details><summary>Como escolher a ordem das fatias a migrar?</summary>
+      <p>Comece por uma fatia de baixo risco e bem delimitada, para montar a fachada, a sombra e o painel. Depois priorize o que dá mais valor ou dói mais no legado. Deixe por último o que concentra escrita compartilhada.</p>
+      <p>Fatias que dependem do mesmo dado devem migrar juntas, ou o problema de escrita em dois sistemas aparece em cada uma.</p></details>
+
+    <h3 class="iv-group">Follow-ups do entrevistador</h3>
+    <details><summary>A sombra mostra 3% de divergência, e quase tudo é diferença de arredondamento. Pode seguir para o canário?</summary>
+      <p>Depende de quem aceita a regra. Se o novo arredonda certo e o legado não, a divergência é uma decisão de negócio; registre-a e filtre essa diferença na comparação. O restante precisa ser zero ou explicado.</p>
+      <p class="fu"><b>Follow-up:</b> "E se ninguém souber qual está certo?" Então é uma regra a descobrir com quem conhece o negócio, antes de trocar.</p>
+      <p class="pit"><b>Erro comum:</b> definir uma tolerância de divergência alta para liberar a migração.</p></details>
+    <details><summary>No canário, o novo grava pedidos numa tabela própria. Ao voltar para o legado, esses pedidos somem. Como evitar?</summary>
+      <p>Defina um dono de dados por fatia e mantenha o outro lado sincronizado (eventos ou CDC), para que a volta não perca escritas. Ou migre os dados antes da rota e deixe o legado ler deles.</p>
+      <p class="fu"><b>Follow-up:</b> "Escrever nos dois ao mesmo tempo resolve?" Só com cuidado: sem transação entre os dois, uma escrita falha e eles divergem.</p>
+      <p class="pit"><b>Erro comum:</b> tratar a volta como uma troca de rota.</p></details>
+    <details><summary>Dois anos depois, a fachada ainda manda 20% das rotas para o legado, e ninguém mexe nelas. O que você faz?</summary>
+      <p>Liste as rotas restantes com tráfego, valor e custo. Algumas podem ser desligadas porque ninguém usa; outras justificam a migração; e o que ficar precisa de dono e de prazo.</p>
+      <p class="fu"><b>Follow-up:</b> "E se o legado precisar ficar?" Aceite isso como decisão explícita e reduza a fachada a uma integração estável.</p>
+      <p class="pit"><b>Erro comum:</b> começar a migração seguinte antes de terminar esta.</p></details>
+    <details><summary>Depois de mover 20% das consultas para o sistema novo, clientes reclamam que o status do pedido "volta no tempo". Por quê?</summary>
+      <p>A divisão é por requisição, não por cliente: o mesmo cliente alterna entre os dois sistemas, e o novo está alguns segundos atrás do legado por causa da sincronização.</p>
+      <p class="fu"><b>Follow-up:</b> "Como corrigir?" Fatia estável por cliente (flag com stickiness ou divisão por id), e medir o atraso da sincronização.</p>
+      <p class="pit"><b>Erro comum:</b> reduzir a fatia para 5% e achar que o problema sumiu.</p></details>
+    <details><summary>A diretoria quer desligar o legado porque a sombra está sem divergências há um mês. O que você conferiria antes?</summary>
+      <p>Se todo o tráfego passa pela fachada: jobs noturnos, relatórios, integrações de parceiros e acessos diretos ao banco do legado não aparecem na sombra.</p>
+      <p class="fu"><b>Follow-up:</b> "Como achar quem ainda usa?" Logs de acesso do próprio legado e do banco dele, por cliente e por origem, por um período que cubra fechamentos mensais.</p>
+      <p class="pit"><b>Erro comum:</b> desligar no início do mês e descobrir o relatório de fechamento no dia 30.</p></details>
+  </div>
+</section>
+
+<section aria-labelledby="rn-h">
+  <span class="eyebrow">Rodando o exemplo</span>
+  <h2 id="rn-h">Demo em 4 cenários</h2>
+  <pre class="where">./mvnw -q compile exec:java -Dexec.args=06
+./mvnw -q compile exec:java -Dexec.args=strangler-fig</pre>
+  <p class="hint">Para rodar: no IntelliJ, abra <code>src/main/java/evolucao/strangler/StranglerFigDemo.java</code> e clique em Run. No terminal: <code>./mvnw -q compile exec:java -Dexec.args=06</code>.</p>
+  <p class="hint">Cenários: virada de chave, sombra, canário com volta automática e estado final. Saída real da demo:</p>
+  <pre class="where">=========================================================
+1. Virada de chave: tudo para o sistema novo no mesmo dia
+=========================================================
+  100 reservas no primeiro dia: 4 respostas diferentes do legado, 5 erros para o cliente
+  os dois defeitos só apareceram com tráfego real, e agora aparecem para todos ao mesmo tempo.
+
+==========================================================================
+2. Fachada em sombra: o novo roda de verdade, mas quem responde é o legado
+==========================================================================
+  respostas que o cliente viu diferentes do legado: 0 (a sombra não afeta ninguém)
+  diferenças reais achadas: 9, diferenças só de formato ignoradas: 1
+    · /reservas mesas=0: o novo lançou erro (reservas: mesas deve ser positivo)
+    · /reservas mesas=20: legado=ok, novo diverge
+    · /reservas mesas=0: o novo lançou erro (reservas: mesas deve ser positivo)
+    · ... (mesas=0 e mesas=20 se repetem a cada ciclo)
+  depois de corrigir a 20ª mesa: 5 diferenças. Sobrou o erro de mesas=0:
+    · /reservas mesas=0: o novo lançou erro (reservas: mesas deve ser positivo)
+  comparador de exemplo: IGUAL / COSMETICA / DIFERENTE
+
+=============================================================================
+3. Canário: uma fatia do tráfego no novo, e a rota volta sozinha se ele errar
+=============================================================================
+  200 reservas com 30% no novo: 57 foram para o novo, 2 deram erro lá dentro, 0 erros chegaram ao cliente
+  taxa de erro do novo = 3.5% (limite 2%) → volta automática para o legado: true
+  rota agora: só o legado
+
+========================================================
+4. Rota por rota até o legado não ter mais o que atender
+========================================================
+  /cardapio    → só o novo
+  /pedidos     → canário: 50% no novo
+  /reservas    → sombra: o legado responde e o novo é comparado
+  /fidelidade  → só o legado
+  quando todas as rotas estiverem em Novo, o legado sai do ar e a fachada vira só o roteador do sistema novo.</pre>
+</section>
+</main>
+<script>
+
+(() => {
+  const $ = id => document.getElementById(id);
+  // Pedidos por 1.000 que acionam cada defeito, e primeiro estágio em que a fachada o enxerga.
+  const D = {
+    b: { nome: "a 20ª mesa é recusada", freq: 48, achaEm: 1 },
+    c: { nome: "mesas=0 lança erro", freq: 48, achaEm: 1 },
+    d: { nome: "trava com carga alta", freq: 20, achaEm: 3 }
+  };
+  const EXPOSICAO = [0, 0, 10, 50, 100];
+  const NOME = ["só legado", "sombra", "canário 10%", "canário 50%", "só novo"];
+  let s = 0;
+  function render() {
+    document.querySelectorAll("[data-s]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.s === s));
+    const ativos = Object.keys(D).filter(k => document.querySelector('[data-d="' + k + '"]').checked);
+    let totalBang = 0, totalStr = 0;
+    $("tab").innerHTML = ativos.map(k => {
+      const d = D[k];
+      const bang = d.freq;
+      let str, nota;
+      if (s === 0) { str = 0; nota = "o novo ainda não recebe nada"; }
+      else if (s < d.achaEm) { str = Math.round(d.freq * EXPOSICAO[s] / 100); nota = "ainda escondido"; }
+      else if (d.achaEm === 1) { str = 0; nota = "pego na sombra, ninguém viu"; }
+      else { str = Math.round(d.freq * EXPOSICAO[d.achaEm] / 100); nota = "pego com " + EXPOSICAO[d.achaEm] + "% do tráfego"; }
+      totalBang += bang; totalStr += str;
+      return "<tr><td>" + d.nome + '<div class="why">' + nota + '</div></td><td class="n">' + bang + '</td><td class="n">' + str + "</td></tr>";
+    }).join("") || "<tr><td colspan='3'>Nenhum defeito escolhido.</td></tr>";
+    const v = $("verdict");
+    if (!ativos.length) { v.className = "verdict"; v.textContent = "Marque um defeito para ver a diferença."; return; }
+    const escondidos = ativos.filter(k => s >= 1 && s < D[k].achaEm).length;
+    v.className = "verdict " + (totalStr < totalBang ? "ok" : "bad");
+    v.textContent = "No estágio \"" + NOME[s] + "\": " + totalStr + " pedidos errados por mil, contra " + totalBang + " na virada de chave." + (escondidos ? " " + escondidos + " defeito(s) ainda não apareceram: o estágio seguinte os revela." : "");
+  }
+  document.querySelectorAll("[data-s]").forEach(b => b.addEventListener("click", () => { s = +b.dataset.s; render(); }));
+  document.querySelectorAll("[data-d]").forEach(c => c.addEventListener("change", render));
+  render();
+})();
+
+</script>
+</html>
