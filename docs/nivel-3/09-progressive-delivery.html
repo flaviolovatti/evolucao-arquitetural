@@ -285,7 +285,7 @@ table.cfg td.param code { overflow-wrap: normal; }
   <div class="notes">
     <div class="note"><h3>Raio = fatia × tempo</h3><p>Os erros do bug são a fatia do tráfego na versão nova multiplicada pelo tempo até o rollback terminar. Diminuir a fatia (canary) e diminuir o tempo de volta (manter a versão antiga de pé) são as duas alavancas.</p></div>
     <div class="note"><h3>Blue-green volta rápido, mas expõe todos</h3><p>Ter as duas frotas de pé faz o rollback ser só virar o roteador. Mas no minuto até o alarme, 100% do tráfego estava na versão ruim: 94 vezes mais erros que o canary.</p></div>
-    <div class="note"><h3>Rollback também é deploy</h3><p>No big-bang, voltar é subir a versão antiga de novo em toda a frota: 5 min com tudo quebrado. E quem sai precisa sair direito: desregistrar e drenar conexões, como em <a href="https://flaviolovatti.github.io/system-design-learning/traffic/46-service-discovery.html">Service discovery e balanceamento global (system-design-learning, 46)</a>.</p></div>
+    <div class="note"><h3>Rollback também é deploy</h3><p>No big-bang, voltar é subir a versão antiga de novo em toda a frota: 5 min com tudo quebrado. E quem sai precisa sair direito: desregistrar e drenar conexões, como em <a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/02-service-discovery.html">Service discovery e balanceamento global (trafego-e-cache, 02)</a>.</p></div>
   </div>
 </section>
 
@@ -498,7 +498,7 @@ table.cfg td.param code { overflow-wrap: normal; }
       <p><b>Problema:</b> um arquivo de conteúdo de detecção do sensor Falcon para Windows foi distribuído a todos os clientes de uma vez e travou um grande número de máquinas Windows no mundo todo, com efeito em aeroportos, hospitais e bancos.</p>
       <p><b>Escolha (depois):</b> a empresa anunciou entrega escalonada também para esse tipo de conteúdo, com canary e controle do cliente sobre quando receber.</p>
       <p><b>Por quê:</b> é o big-bang do cenário 1 levado ao extremo: a detecção foi rápida, mas a versão ruim já estava em todo lugar, e voltar exigia ação manual em cada máquina.</p>
-      <p><b>Lição:</b> configuração, regras e dados que mudam o comportamento precisam do mesmo caminho gradual que o código. A linha do tempo do incidente e quanto cada defesa teria evitado estão em <a href="https://flaviolovatti.github.io/postmortem-learning/mudanca/03-crowdstrike-2024.html">CrowdStrike 2024: um arquivo de conteúdo que trava o boot (postmortem-learning, 03)</a>.</p></div>
+      <p><b>Lição:</b> configuração, regras e dados que mudam o comportamento precisam do mesmo caminho gradual que o código. A linha do tempo do incidente e quanto cada defesa teria evitado estão em <a href="https://flaviolovatti.github.io/observabilidade-e-incidentes/nivel-2/07-crowdstrike-2024.html">CrowdStrike 2024: um arquivo de conteúdo que trava o boot (observabilidade-e-incidentes, 07)</a>.</p></div>
   </div>
 </section>
 
@@ -532,7 +532,7 @@ table.cfg td.param code { overflow-wrap: normal; }
   <span class="eyebrow">Operação</span>
   <h2 id="prod-h">Em produção</h2>
   <div class="notes">
-    <div class="note"><h3>Rótulo de versão em toda métrica</h3><p>Sem a versão como dimensão, não há como comparar canary e linha de base. Erro, latência e saturação por versão, como em <a href="https://flaviolovatti.github.io/system-design-learning/observability/55-metrics-timeseries.html">Métricas e séries temporais (system-design-learning, 55)</a>. Um <a href="https://flaviolovatti.github.io/system-design-learning/resilience/06-circuit-breaker.html">Circuit breaker (system-design-learning, 06)</a> protege os outros serviços enquanto a volta acontece.</p></div>
+    <div class="note"><h3>Rótulo de versão em toda métrica</h3><p>Sem a versão como dimensão, não há como comparar canary e linha de base. Erro, latência e saturação por versão, como em <a href="https://flaviolovatti.github.io/observabilidade-e-incidentes/nivel-1/01-metrics-timeseries.html">Métricas e séries temporais (observabilidade-e-incidentes, 01)</a>. Um <a href="https://flaviolovatti.github.io/resiliencia/nivel-2/07-circuit-breaker.html">Circuit breaker (resiliencia, 07)</a> protege os outros serviços enquanto a volta acontece.</p></div>
     <div class="note"><h3>Bake time em cada etapa</h3><p>Alguns bugs só aparecem com o tempo: vazamento de memória, cache que esquenta, job que roda de hora em hora. Cada etapa tem um tempo mínimo, além da amostra mínima; 0,5% → 0,8% precisa de ~9.500 requisições (16 min a 1%).</p></div>
     <div class="note"><h3>Configuração também é deploy</h3><p>Flags, regras de firewall, arquivos de conteúdo e limites mudam o comportamento como código. Passam pelo mesmo caminho: canary, ondas e volta rápida.</p></div>
     <div class="note"><h3>A volta precisa ser ensaiada</h3><p>A versão anterior fica pronta para receber tráfego, a migração segue expandir → migrar → contrair (cenário 5) e o caminho de volta é testado de propósito, não descoberto no incidente.</p></div>
