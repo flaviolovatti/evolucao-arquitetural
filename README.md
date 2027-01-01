@@ -69,4 +69,4 @@ O código de cada exemplo fica em `src/main/java/evolucao/<pacote>`.
 
 ## Origem
 
-Os nove exemplos vieram de dois cadernos, na reorganização por tema: oito do [software-architecture-learning](https://github.com/flaviolovatti/software-architecture-learning) (antes 27, 28, 29, 06, 31, 05, 22 e 23) e um do [system-design-learning](https://github.com/flaviolovatti/system-design-learning) (antes 57).
+Os nove exemplos vieram de dois cadernos, na reorganização por tema: oito do software-architecture-learning (antes 27, 28, 29, 06, 31, 05, 22 e 23) e um do system-design-learning (antes 57).
